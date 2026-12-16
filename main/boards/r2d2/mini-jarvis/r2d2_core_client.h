@@ -52,6 +52,9 @@ private:
     void Handle(const Job& job);
     bool PollStatus();
     std::string Telemetry();
+    // WakeNet threshold in thousandths (0 = the model's own), from the Core's
+    // status "wake_threshold"; saved in NVS r2d2/wake_thr so it holds offline.
+    void ApplyWakeThreshold(int milli);
     // GET/POST against the Core; body on HTTP 200, status in *code.
     bool Request(const char* method, const std::string& path, const std::string& content, std::string* body,
                  int* code);
@@ -62,6 +65,7 @@ private:
     TaskHandle_t task_ = nullptr;
     std::atomic<bool> online_{false};
     bool nav_loaded_ = false;
+    std::atomic<int> wake_milli_{-1};  // -1 until the NVS value is applied
 };
 
 }  // namespace r2d2

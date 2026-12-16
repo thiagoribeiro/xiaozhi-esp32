@@ -658,6 +658,13 @@ std::unique_ptr<AudioStreamPacket> AudioService::PopWakeWordPacket() {
     return nullptr;
 }
 
+void AudioService::SetWakeWordThreshold(float threshold) {
+    ESP_LOGI(TAG, "Wake word threshold %.3f%s", threshold, threshold > 0 ? "" : " (model default)");
+    if (audio_engine_) {
+        audio_engine_->SetWakeWordThreshold(threshold);
+    }
+}
+
 void AudioService::EnableWakeWordDetection(bool enable) {
     ESP_LOGD(TAG, "%s wake word detection", enable ? "Enabling" : "Disabling");
     if (enable) {

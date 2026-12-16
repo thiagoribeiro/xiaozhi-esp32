@@ -134,6 +134,8 @@ public:
     bool IsAfeWakeWord();
 
     void EnableWakeWordDetection(bool enable);
+    // See AudioEngine::SetWakeWordThreshold; kept here so it survives engine init
+    void SetWakeWordThreshold(float threshold);
     void ReleaseWakeWordResources();
     void EnableVoiceProcessing(bool enable);
     void EnableAudioTesting(bool enable);
