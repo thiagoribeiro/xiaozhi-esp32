@@ -31,6 +31,7 @@ public:
     void EnableWakeWordDetection(bool enable) override;
     void EnableVoiceProcessing(bool enable) override;
     void EnableDeviceAec(bool enable) override;
+    void SetWakeWordThreshold(float threshold) override;
 
     bool HasWakeWord() const override;
     bool IsWakeWordDetectionEnabled() const override;
@@ -74,6 +75,8 @@ private:
     std::atomic<bool> reset_pending_{false};
     // Deferred WakeNet/AEC toggles, applied by ProcessingTask (see ApplyAfeControls)
     std::atomic<bool> afe_control_dirty_{false};
+    // WakeNet threshold to apply with the other controls; <= 0 = model default
+    std::atomic<float> wake_threshold_{0.0f};
     // Deferred output_buffer_ clear, performed by the output-producing task
     std::atomic<bool> output_reset_pending_{false};
     // Incremented whenever an active AFE session is invalidated. ProcessingTask

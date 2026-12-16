@@ -14,6 +14,7 @@
 #include <cJSON.h>
 #include <esp_log.h>
 
+#include <algorithm>
 #include <cstring>
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
@@ -76,10 +77,21 @@ void CoreClient::Run(void* arg) {
         auto& app = Application::GetInstance();
         bool idle = app.GetDeviceState() == kDeviceStateIdle ||
                     (app.GetDeviceState() == kDeviceStateNotifying && app.IsPlayingMedia());
+        if (idle && self->wake_milli_ < 0) {  // idle: the audio service is up
+            self->ApplyWakeThreshold(Settings("r2d2", false).GetInt("wake_thr", 0));
+        }
         bool ok = idle && self->PollStatus();
         if (ok && !self->nav_loaded_) self->Handle(Job{Job::kNav, "", 0});
         next_status_us = esp_timer_get_time() + (ok ? kStatusPeriodUs : kRetryPeriodUs);
     }
+}
+
+void CoreClient::ApplyWakeThreshold(int milli) {
+    milli = milli <= 0 ? 0 : std::clamp(milli, 400, 999);
+    if (milli == wake_milli_) return;
+    if (wake_milli_ >= 0) Settings("r2d2", true).SetInt("wake_thr", milli);  // a change from the Core
+    wake_milli_ = milli;
+    Application::GetInstance().GetAudioService().SetWakeWordThreshold(milli / 1000.0f);
 }
 
 std::string CoreClient::BaseUrl() {
@@ -201,8 +213,11 @@ std::string CoreClient::Telemetry() {
         n += snprintf(query + n, sizeof(query) - n, "&brightness=%d", backlight->brightness());
     }
     if (n > 0 && n < (int)sizeof(query)) {  // the battery policy (r2d2_power.h)
-        snprintf(query + n, sizeof(query) - n, "&asleep=%d&cpu_mhz=%d&battery_adc=%d",
+        n += snprintf(query + n, sizeof(query) - n, "&asleep=%d&cpu_mhz=%d&battery_adc=%d",
                  power::asleep ? 1 : 0, power::CpuMhz(), power::battery_adc.load());
+    }
+    if (n > 0 && n < (int)sizeof(query)) {  // 0 = WakeNet's own threshold
+        snprintf(query + n, sizeof(query) - n, "&wake_thr=%d", std::max(0, wake_milli_.load()));
     }
     return query;
 }
@@ -256,6 +271,8 @@ bool CoreClient::PollStatus() {
         display_->SetNightCurve(cJSON_IsNumber(fraction) ? (float)fraction->valuedouble : -1.0f,
                                 cJSON_IsNumber(floor) ? floor->valueint : 5);
     }
+    cJSON* wake = cJSON_GetObjectItem(root, "wake_threshold");  // absent on older Cores: keep NVS
+    if (cJSON_IsNumber(wake)) ApplyWakeThreshold((int)(wake->valuedouble * 1000 + 0.5));
     cJSON_Delete(root);
     display_->SetWeather(weather);
     display_->UpdateStatusBar(true);  // the clock may have just been set

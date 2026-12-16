@@ -21,6 +21,9 @@ public:
     virtual void EnableWakeWordDetection(bool enable) = 0;
     virtual void EnableVoiceProcessing(bool enable) = 0;
     virtual void EnableDeviceAec(bool enable) = 0;
+    // WakeNet detection threshold (0.4-0.9999); <= 0 restores the model's own.
+    // Engines without a tunable detector ignore it.
+    virtual void SetWakeWordThreshold(float threshold) { (void)threshold; }
 
     virtual bool HasWakeWord() const = 0;
     virtual bool IsWakeWordDetectionEnabled() const = 0;

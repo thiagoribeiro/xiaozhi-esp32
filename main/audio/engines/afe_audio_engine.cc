@@ -1,5 +1,6 @@
 #include "afe_audio_engine.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <sstream>
@@ -158,6 +159,9 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         afe_config->vad_model_name = vad_model_name;
     }
     afe_config->wakenet_init = wake_detector_ == WakeDetector::kWakeNet;
+    // DET_MODE_95 is ESP-SR's "aggressive" (more sensitive) mode. Set it
+    // explicitly: "Jarvis" was hard to trigger on the default.
+    afe_config->wakenet_mode = DET_MODE_95;
     afe_config->wakenet_model_name = nullptr;
     afe_config->wakenet_model_name_2 = nullptr;
     if (wake_detector_ == WakeDetector::kWakeNet && models_ != nullptr) {
@@ -372,6 +376,14 @@ void AfeAudioEngine::UpdateAecState() {
     afe_control_dirty_ = true;
 }
 
+void AfeAudioEngine::SetWakeWordThreshold(float threshold) {
+    if (threshold > 0) {
+        threshold = std::clamp(threshold, 0.4f, 0.9999f);
+    }
+    wake_threshold_ = threshold;
+    afe_control_dirty_ = true;  // applied by ProcessingTask, like the WakeNet toggle
+}
+
 void AfeAudioEngine::ApplyAfeControls() {
     EventBits_t bits = xEventGroupGetBits(event_group_);
     if (wake_detector_ == WakeDetector::kWakeNet) {
@@ -379,6 +391,12 @@ void AfeAudioEngine::ApplyAfeControls() {
             afe_iface_->enable_wakenet(afe_data_);
         } else {
             afe_iface_->disable_wakenet(afe_data_);
+        }
+        const float threshold = wake_threshold_.load();
+        if (threshold > 0) {
+            afe_iface_->set_wakenet_threshold(afe_data_, 1, threshold);
+        } else {
+            afe_iface_->reset_wakenet_threshold(afe_data_, 1);
         }
     }
     if (codec_->input_reference()) {
